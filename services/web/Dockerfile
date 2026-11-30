@@ -6,8 +6,11 @@ RUN npm ci
 COPY services/web/ ./
 RUN npm run build
 
-FROM nginx:alpine
+FROM nginx:alpine AS runtime
 
+# Patch the base image before adding anything. Rebuilt without cache on every
+# build (no-cache-filters in build-container.yml): a cached layer would replay
+# the package set from whenever it was first built.
 RUN apk upgrade --no-cache \
     && apk add --no-cache openssl
 COPY --from=builder /app/dist /usr/share/nginx/html
