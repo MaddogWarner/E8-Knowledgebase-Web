@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Changed
+
+- **Breaking for existing certificates:** the container now runs as the unprivileged `nginx` user (UID/GID 101) instead of root. Ports 80 and 443 are unchanged. A `server.key` that only root can read — including one the previous image generated into `./certs` — now stops the container with an error; run `sudo chown 101:101 certs/server.crt certs/server.key` on the host before upgrading.
+- When the mounted `/etc/nginx/certs` folder is not writable (for example a `./certs` folder Docker created as root), the container generates a self-signed certificate inside itself instead of failing.
+- The Playwright suite can target a running container through `E2E_BASE_URL`.
+
+### Added
+
+- CI `container` job: builds the image, runs `scripts/container-smoke-test.sh` (HTTP→HTTPS redirect, deep links, security headers on pages and `/assets/*`, non-root processes, a hardened `--cap-drop ALL --read-only` run, and each certificate case) and runs the Playwright suite against the container.
+
+### Security
+
+- Removed the Semgrep suppression for the Dockerfile's missing `USER`.
+
 ## 3.6.0 — 2026-10-11
 
 ### Changed

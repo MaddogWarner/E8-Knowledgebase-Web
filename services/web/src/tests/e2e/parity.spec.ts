@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import path from 'node:path';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 const fixture = path.resolve('src/tests/fixtures/ios-backup-v2.json');
 const auditCsv = path.resolve('src/tests/fixtures/audit-sample.csv');
 async function about(page: import('@playwright/test').Page) { await page.getByRole('link', { name: 'About & Privacy' }).click(); }
@@ -173,7 +174,7 @@ test('production assets support backup, audit and ATT&CK under the nginx CSP', a
       });
     });
     expect(Math.min(...contrasts)).toBeGreaterThanOrEqual(4.5);
-    await page.screenshot({ path: `/private/tmp/e8kb-attack-${theme}.png`, fullPage: true });
+    await page.screenshot({ path: path.join(os.tmpdir(), `e8kb-attack-${theme}.png`), fullPage: true });
     if (theme === 'light') await page.getByRole('button', { name: 'Toggle dark mode' }).click();
   }
   await page.locator('.coverage-row').first().click();
