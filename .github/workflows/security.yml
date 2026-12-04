@@ -29,16 +29,19 @@ jobs:
         with:
           node-version: '26'
 
+      # The npm project lives in services/web; there is no package.json at the repo root.
       - name: Install dependencies
-        run: npm install --ignore-scripts
+        run: npm ci --ignore-scripts
+        working-directory: services/web
 
       - name: npm audit
-        run: npm audit --audit-level=high || true
+        run: npm audit --audit-level=high
+        working-directory: services/web
 
       - name: Semgrep
         run: |
           pip install semgrep
-          semgrep --config=p/default --config=p/secrets --config=p/owasp-top-ten --error --quiet || true
+          semgrep --config=p/default --config=p/secrets --config=p/owasp-top-ten --error --quiet
 
       - name: Trivy filesystem scan
         uses: aquasecurity/trivy-action@master
