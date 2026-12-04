@@ -343,10 +343,14 @@ await fs.writeFile(
 );
 
 function swiftConst(name) {
+  // Build-time only: interpolated names are literal identifiers or \w+ captures.
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
   const match = appSwift.match(new RegExp(`static let ${name}(?:: [^=]+)? =\\s*`));
   if (!match) throw new Error(`Missing ${name}`);
   const [value] = parseValue(appSwift, match.index + match[0].length);
   const resolved = value.replace(/\\\(ATTACKCatalogue\.(\w+)\)/g, (_, key) => {
+    // Build-time only: interpolated names are literal identifiers or \w+ captures.
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     const match = catalogueSwift.match(new RegExp(`static let ${key} = "([^"]+)"`));
     if (!match) throw new Error(`Unresolved ATT&CK constant: ${key}`);
     return match[1];
@@ -415,6 +419,8 @@ const mappings = parseSwiftArrayConst(mappingSwift, 'static let all:').flatMap((
   if (!stepIds.has(stepId)) throw new Error(`ATT&CK step ID does not match web content: ${swiftId} -> ${stepId}`);
   return (Array.isArray(ids) ? ids : [ids]).map((techniqueId) => ({ stepId, techniqueId, relationships: rels.map((rel) => relationships[rel.name]), ...(note ? { note } : {}) }));
 });
+// Build-time only: interpolated names are literal identifiers or \w+ captures.
+// nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
 const version = (name) => catalogueSwift.match(new RegExp(`static let ${name} = "([^"]+)"`))[1];
 await fs.writeFile(out('data/attack.ts'), `// Generated from ATTACKCatalogue.swift, ATTACKMappingData.swift and ATTACKTechnique.swift.
 export type AttackTactic = ${Object.values(tactics).map(JSON.stringify).join(' | ')};

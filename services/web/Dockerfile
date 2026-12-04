@@ -19,4 +19,8 @@ COPY nginx/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
 EXPOSE 80 443
+# The nginx master runs as root to bind 80/443 and write the self-signed cert into the
+# mounted ./certs volume; worker processes drop to the `nginx` user. Moving to a
+# non-root image needs a Docker-tested change to ports and cert ownership.
+# nosemgrep: dockerfile.security.missing-user-entrypoint.missing-user-entrypoint
 ENTRYPOINT ["/entrypoint.sh"]
