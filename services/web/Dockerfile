@@ -16,11 +16,16 @@ RUN apk upgrade --no-cache \
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY nginx/nginx.conf /etc/nginx/nginx.conf
 COPY nginx/entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
+# Run as the image's unprivileged `nginx` user (UID/GID 101). It needs to write
+# nginx's temp paths, the TLS link directory and, when nothing is mounted, the
+# self-signed certificate directory. The pid file lives in /tmp (nginx.conf).
+RUN chmod 755 /entrypoint.sh \
+    && mkdir -p /etc/nginx/certs /etc/nginx/tls \
+    && chown -R 101:101 /var/cache/nginx /etc/nginx/certs /etc/nginx/tls \
+    && chmod 700 /etc/nginx/tls
 
 EXPOSE 80 443
-# The nginx master runs as root to bind 80/443 and write the self-signed cert into the
-# mounted ./certs volume; worker processes drop to the `nginx` user. Moving to a
-# non-root image needs a Docker-tested change to ports and cert ownership.
-# nosemgrep: dockerfile.security.missing-user-entrypoint.missing-user-entrypoint
+# Ports 80/443 bind without root because Docker sets
+# net.ipv4.ip_unprivileged_port_start=0 in each container's network namespace.
+USER 101:101
 ENTRYPOINT ["/entrypoint.sh"]
