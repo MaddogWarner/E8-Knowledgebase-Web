@@ -30,3 +30,39 @@ jobs:
       - name: Build
         run: npm run build
         working-directory: services/web
+
+  container:
+    name: container
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build image
+        run: docker build --file services/web/Dockerfile --tag e8kb:ci .
+      - name: Smoke test (redirect, headers, non-root, certificate handling)
+        run: scripts/container-smoke-test.sh e8kb:ci
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+      - name: Install dependencies
+        run: npm ci
+        working-directory: services/web
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+        working-directory: services/web
+      # The CSP parity test serves dist/ itself, so it needs a local build too.
+      - name: Build
+        run: npm run build
+        working-directory: services/web
+      - name: Start container
+        run: |
+          docker run -d --name e8kb-e2e -p 8443:443 e8kb:ci
+          for _ in $(seq 1 60); do curl -sk -o /dev/null https://127.0.0.1:8443/ && exit 0; sleep 1; done
+          docker logs e8kb-e2e; exit 1
+      - name: End-to-end tests against the container
+        run: npm run test:e2e
+        working-directory: services/web
+        env:
+          E2E_BASE_URL: https://127.0.0.1:8443
+      - name: Container logs
+        if: failure()
+        run: docker logs e8kb-e2e || true

@@ -128,15 +128,59 @@ Browse to `https://localhost` (or the host's address). On first run nginx
 generates a **self-signed certificate**, so your browser will warn once — expected
 for an internal tool.
 
+### Runs as a non-root user
+
+nginx runs as the image's `nginx` user, **UID/GID 101**, and still listens on 80
+and 443: Docker sets `net.ipv4.ip_unprivileged_port_start=0` inside each
+container, so no root or extra capability is needed. The container also works with
+`--cap-drop ALL --security-opt no-new-privileges`, and with `--read-only` when
+`/tmp`, `/var/cache/nginx`, `/etc/nginx/certs` and `/etc/nginx/tls` are given
+writable tmpfs mounts owned by UID 101. On runtimes that do not set that sysctl
+(for example Kubernetes), set `net.ipv4.ip_unprivileged_port_start=0` for the pod.
+
+### How the certificate is chosen
+
+At start-up the container checks `/etc/nginx/certs` (the `./certs` mount), in order:
+
+1. **`server.crt` and `server.key` are present** — they are used, whoever made them.
+   Both must be readable by UID 101, or the container stops with an error telling
+   you which file to fix.
+2. **No pair, folder writable by UID 101** — a self-signed certificate is generated
+   there and reused on every start. A named volume or a folder you have run
+   `sudo chown 101:101 certs` on behaves like this.
+3. **No pair, folder not writable** — for example `./certs` created by Docker as
+   root because it did not exist. A self-signed certificate is generated inside the
+   container instead (the log says so). It survives restarts but is replaced if the
+   container is recreated, so browsers will warn again after an upgrade.
+
 ### Use your own certificate
 
-Drop a `server.crt` and `server.key` into `./certs/` and restart:
+Drop a `server.crt` and `server.key` into `./certs/`, make them readable by UID 101,
+and restart:
 
 ```bash
 cp your-cert.crt certs/server.crt
 cp your-cert.key certs/server.key
+sudo chown 101:101 certs/server.crt certs/server.key
 docker compose restart web   # or: docker restart e8-kb
 ```
+
+### Upgrading from a root-running image
+
+Earlier images ran as root and wrote a self-signed `server.key` that only root can
+read. Before upgrading, hand the existing pair to UID 101 (or delete it to have a
+new one generated):
+
+```bash
+sudo chown 101:101 certs/server.crt certs/server.key
+```
+
+### Container smoke test
+
+`scripts/container-smoke-test.sh <image>` (Linux + Docker, uses ports 8080/8443)
+checks the redirect, deep links, security headers, non-root processes and every
+certificate case above. CI runs it, then the Playwright suite against the container
+with `E2E_BASE_URL=https://127.0.0.1:8443`.
 
 ### Access control
 
