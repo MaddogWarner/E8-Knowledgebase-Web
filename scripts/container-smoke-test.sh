@@ -34,8 +34,9 @@ start() {
 }
 
 served_subject() {
-  openssl s_client -connect 127.0.0.1:8443 -servername e8kb.test </dev/null 2>/dev/null \
-    | openssl x509 -noout -subject
+  local handshake
+  handshake="$(openssl s_client -connect 127.0.0.1:8443 -servername e8kb.test </dev/null 2>/dev/null)" || return
+  openssl x509 -noout -subject <<<"$handshake"
 }
 
 assert_status() { # url expected-code
@@ -75,7 +76,8 @@ location="$(curl -s -o /dev/null -w '%{redirect_url}' "$HTTP/control/1/ml1")"
 pass "HTTP -> 301 $location"
 assert_status "$HTTPS/" 200
 assert_status "$HTTPS/control/1/ml1" 200
-curl -sk "$HTTPS/control/1/ml1" | grep -q '<div id="root">' || fail "deep link did not serve index.html"
+body="$(curl -sk "$HTTPS/control/1/ml1")" || fail "deep link request failed"
+grep -q '<div id="root">' <<<"$body" || fail "deep link did not serve index.html"
 pass "deep link serves the SPA shell"
 asset="$(curl -sk "$HTTPS/" | grep -o '/assets/[^"]*\.js' | head -n 1)"
 [ -n "$asset" ] || fail "no /assets/*.js reference in index.html"
@@ -100,8 +102,10 @@ $SUDO chown 0:0 "$WORK/root-certs"
 $SUDO chmod 755 "$WORK/root-certs"
 start -v "$WORK/root-certs:/etc/nginx/certs"
 assert_status "$HTTPS/" 200
-served_subject | grep -q 'CN *= *e8-kb' || fail "fallback self-signed cert not served"
-docker logs "$NAME" 2>&1 | grep -q 'not writable' || fail "fallback warning not logged"
+subject="$(served_subject)" || fail "fallback self-signed cert not served"
+grep -q 'CN *= *e8-kb' <<<"$subject" || fail "fallback self-signed cert not served"
+logs="$(docker logs "$NAME" 2>&1)" || fail "failed to read container logs"
+grep -q 'not writable' <<<"$logs" || fail "fallback warning not logged"
 [ -z "$(ls -A "$WORK/root-certs")" ] || fail "wrote into the read-only mount"
 pass "falls back to a container-local self-signed certificate"
 assert_non_root
@@ -114,7 +118,8 @@ openssl req -x509 -nodes -newkey rsa:2048 -days 1 \
 chmod 755 "$WORK/custom"
 chmod 644 "$WORK/custom/server.crt" "$WORK/custom/server.key"
 start -v "$WORK/custom:/etc/nginx/certs:ro"
-served_subject | grep -q 'CN *= *custom.e8kb.test' || fail "custom certificate not served: $(served_subject)"
+subject="$(served_subject)" || fail "custom certificate not served"
+grep -q 'CN *= *custom.e8kb.test' <<<"$subject" || fail "custom certificate not served: $subject"
 pass "custom certificate served"
 
 echo "== 5. Custom key unreadable by UID 101 fails loudly"
@@ -123,7 +128,8 @@ cleanup
 docker run -d --name "$NAME" -v "$WORK/custom:/etc/nginx/certs:ro" "$IMAGE" >/dev/null
 status="$(timeout 30 docker wait "$NAME")" || fail "container did not exit"
 [ "$status" != "0" ] || fail "container exited 0 with an unreadable key"
-docker logs "$NAME" 2>&1 | grep -q 'not readable by UID 101' || fail "unreadable-key error not logged"
+logs="$(docker logs "$NAME" 2>&1)" || fail "failed to read container logs"
+grep -q 'not readable by UID 101' <<<"$logs" || fail "unreadable-key error not logged"
 pass "exits $status with a clear error"
 
 echo "All container smoke tests passed."
